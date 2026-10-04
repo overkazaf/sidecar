@@ -1,3 +1,12 @@
+<div align="center">
+
+![Stars](https://img.shields.io/github/stars/overkazaf/sidecar?style=flat-square&color=58a6ff)
+![C](https://img.shields.io/badge/C-A8B9CC?style=flat-square&logo=c&logoColor=black)
+![Last Commit](https://img.shields.io/github/last-commit/overkazaf/sidecar?style=flat-square&color=58a6ff)
+![License](https://img.shields.io/github/license/overkazaf/sidecar?style=flat-square&color=58a6ff)
+
+</div>
+
 # sidecar
 
 A lightweight, rootless chroot launcher for running Apple Music FairPlay DRM decrypt binaries on Linux.
