@@ -841,10 +841,10 @@ int main(int argc, char *argv[], char *envp[]) {
     fprintf(stderr, "[sidecar]   rootfs: %s\n", rootfs);
     fprintf(stderr, "[sidecar]   binary: %s\n", bin);
     fprintf(stderr, "[sidecar]   isolation: %s\n", g_userns ? "user namespace (rootless)" : "real chroot (root)");
-    if (pw.n > 0) {
+    if (wait_ports_n > 0) {
         fprintf(stderr, "[sidecar]   probe ports:");
-        for (int i = 0; i < pw.n; i++)
-            fprintf(stderr, " %d", pw.ports[i]);
+        for (size_t i = 0; i < wait_ports_n; i++)
+            fprintf(stderr, " %u", wait_ports[i]);
         fprintf(stderr, " (50ms tick)\n");
     }
     fprintf(stderr, "[sidecar]   pty: %s\n", use_pty ? "allocated" : "pipe mode");
