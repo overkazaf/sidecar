@@ -3,586 +3,579 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>sidecar — Rootless Linux User-Namespace Chroot Supervisor</title>
-<meta name="description" content="35 KB pure-C rootless Linux user-namespace chroot launcher with PTY line-buffered output, 50ms TCP port readiness probing, and SIGUSR1 zero-downtime restart.">
+<meta name="theme-color" content="#0a0d10">
+<title>sidecar // +5 Rootless Linux User-Namespace Chroot Supervisor (35 KB C)</title>
+<meta name="description" content="35 KB single-file pure-C rootless Linux user-namespace chroot supervisor with openpty() line-buffered streaming, 50ms TCP readiness gating, and SIGUSR1 hot-reload.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="./plus5_terminal_theme.css">
+<script src="./plus5_terminal_runtime.js"></script>
 <style>
-:root {
-  --bg: #0a0e17;
-  --bg-elevated: #101726;
-  --bg-card: #151f33;
-  --bg-code: #0c121e;
-  --border: #22304a;
-  --border-bright: #33486e;
-  --text: #e7eef8;
-  --text-sec: #a3b3cc;
-  --text-dim: #697c9c;
-  --blue: #60a5fa;
-  --blue-bg: rgba(96, 165, 250, 0.12);
-  --green: #34d399;
-  --green-bg: rgba(52, 211, 153, 0.12);
-  --amber: #fbbf24;
-  --amber-bg: rgba(251, 191, 36, 0.12);
-  --red: #f87171;
-  --red-bg: rgba(248, 113, 113, 0.12);
-  --purple: #a78bfa;
-}
-* { margin: 0; padding: 0; box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body {
-  background: radial-gradient(circle at 50% -15%, rgba(96, 165, 250, 0.12), transparent 50%), var(--bg);
-  color: var(--text);
-  font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  line-height: 1.65;
-  -webkit-font-smoothing: antialiased;
-}
-a { color: var(--blue); text-decoration: none; }
-a:hover { color: #93c5fd; text-decoration: underline; }
-
-[data-lang="en"] .zh { display: none !important; }
-[data-lang="zh"] .en { display: none !important; }
-
-/* Sticky Top Navigation */
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  backdrop-filter: blur(12px);
-  background: rgba(10, 14, 23, 0.88);
-  border-bottom: 1px solid var(--border);
-}
-.topbar-inner {
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 10px 24px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-family: 'IBM Plex Mono', monospace;
-  font-weight: 600;
-  font-size: 0.92rem;
-  color: var(--text);
-}
-.brand-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--green);
-  box-shadow: 0 0 10px var(--green);
-}
-.eco-links {
-  display: flex;
-  gap: 6px;
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 0.78rem;
-}
-.eco-pill {
-  padding: 4px 10px;
-  border-radius: 6px;
+html[data-lang="en"] .zh { display: none !important; }
+html[data-lang="zh"] .en { display: none !important; }
+.p5-diagram svg { display: block; width: 100%; height: auto; }
+.p5-term-trace {
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: var(--code-block-bg);
   border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  color: var(--text-sec);
-}
-.eco-pill.current {
-  border-color: var(--blue);
-  color: var(--blue);
-  background: var(--blue-bg);
-}
-.eco-pill:hover { text-decoration: none; border-color: var(--blue); color: var(--text); }
-.nav-right { display: flex; align-items: center; gap: 10px; }
-.gh-link {
-  padding: 5px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--border-bright);
-  background: var(--bg-card);
-  color: var(--text);
-  font-size: 0.8rem;
-  font-weight: 500;
-}
-.gh-link:hover { text-decoration: none; border-color: var(--blue); }
-.lang-toggle {
-  display: inline-flex;
-  background: var(--bg-code);
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  padding: 2px;
-}
-.lang-btn {
-  border: none;
-  background: transparent;
-  color: var(--text-sec);
-  padding: 4px 12px;
-  border-radius: 16px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.lang-btn.active {
-  background: var(--blue);
-  color: #06101f;
-}
-
-.page { max-width: 1040px; margin: 0 auto; padding: 0 24px 88px; }
-
-/* Hero */
-.header { padding: 60px 0 42px; border-bottom: 1px solid var(--border); text-align: center; }
-.eyebrow {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 999px;
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 0.74rem;
-  color: var(--green);
-  background: var(--green-bg);
-  border: 1px solid rgba(52, 211, 153, 0.3);
-  margin-bottom: 16px;
-}
-.header h1 {
-  font-size: clamp(2.1rem, 4vw, 2.85rem);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  margin-bottom: 12px;
-}
-.header .sub {
-  font-size: 1.04rem;
-  color: var(--text-sec);
-  max-width: 740px;
-  margin: 0 auto 28px;
-}
-.stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 14px;
-  max-width: 820px;
-  margin: 0 auto;
-}
-.stat {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 15px 16px;
-}
-.stat .num {
-  font-size: 1.45rem;
-  font-weight: 700;
-  color: var(--blue);
-  font-family: 'IBM Plex Mono', monospace;
-}
-.stat .label {
-  font-size: 0.73rem;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-top: 3px;
-}
-
-/* TOC */
-.toc {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 18px 24px;
-  margin: 30px 0 10px;
-}
-.toc h3 {
-  font-size: 0.82rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-dim);
-  margin-bottom: 10px;
-}
-.toc ol { padding-left: 20px; columns: 2; column-gap: 36px; }
-.toc li { margin-bottom: 5px; font-size: 0.88rem; break-inside: avoid; }
-.toc li a { color: var(--text-sec); }
-.toc li a:hover { color: var(--blue); }
-
-/* Sections */
-section { padding: 40px 0 24px; border-bottom: 1px solid var(--border); }
-section:last-of-type { border-bottom: none; }
-h2 { font-size: 1.45rem; font-weight: 700; margin-bottom: 14px; }
-h2 .sn { color: var(--blue); font-family: 'IBM Plex Mono', monospace; font-size: 1.1rem; margin-right: 6px; }
-h3 { font-size: 1.05rem; font-weight: 600; margin: 24px 0 10px; color: var(--text); }
-p { margin-bottom: 13px; color: var(--text-sec); font-size: 0.93rem; }
-
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
-  gap: 14px;
-  margin: 16px 0;
-}
-.card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 18px;
-}
-.card h4 { font-size: 0.96rem; color: var(--blue); margin-bottom: 6px; }
-.card p { margin: 0; font-size: 0.87rem; }
-
-/* SVG Diagram Box */
-.diagram {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 20px;
-  margin: 18px 0;
+  border-radius: var(--radius);
   overflow-x: auto;
+  font-size: 12.5px;
+  line-height: 1.68;
 }
-.diagram svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
-
-/* Code & Terminal */
-code {
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 0.84em;
-  background: rgba(96, 165, 250, 0.12);
-  color: #bfdbfe;
-  padding: 2px 6px;
-  border-radius: 4px;
-}
-.code-wrap {
-  background: var(--bg-code);
+.p5-cell-hl { color: var(--accent); font-weight: 700; font-family: var(--font-mono); }
+.p5-cell-warn { color: var(--accent-orange); font-family: var(--font-mono); }
+.p5-cell-err { color: var(--accent-red); font-family: var(--font-mono); }
+.p5-cell-cyan { color: var(--accent-cyan); font-family: var(--font-mono); }
+.p5-subbar-label { color: var(--accent-dim); font-weight: 600; }
+.p5-faq {
+  background: var(--entry);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
-  margin: 14px 0 18px;
-}
-.code-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 14px;
-  background: var(--bg-elevated);
-  border-bottom: 1px solid var(--border);
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 0.76rem;
-  color: var(--text-dim);
-}
-.dots { display: inline-flex; gap: 6px; align-items: center; margin-right: 8px; }
-.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-.dot.r { background: #ff5f57; }
-.dot.y { background: #febc2e; }
-.dot.g { background: #28c840; }
-.copy-btn {
-  background: var(--bg-card);
-  border: 1px solid var(--border-bright);
-  color: var(--text-sec);
-  border-radius: 5px;
-  padding: 3px 10px;
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 0.72rem;
-  cursor: pointer;
-}
-.copy-btn:hover { border-color: var(--blue); color: var(--blue); }
-.code-body {
-  padding: 15px 16px;
-  overflow-x: auto;
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 0.81rem;
-  line-height: 1.58;
-  color: #dbeafe;
-  white-space: pre;
-}
-.t-dim { color: #64748b; }
-.t-grn { color: #34d399; }
-.t-amb { color: #fbbf24; }
-.t-cyn { color: #38bdf8; }
-
-/* Tables */
-.table-wrap {
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  margin: 14px 0 20px;
-}
-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; background: var(--bg-elevated); }
-th, td { padding: 10px 13px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
-th { background: var(--bg-card); color: var(--text); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
-tr:last-child td { border-bottom: none; }
-td { color: var(--text-sec); }
-.yes { color: var(--green); font-weight: 600; }
-.no { color: var(--red); }
-
-/* Details FAQ */
-details {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border-left: 2px solid var(--accent-dim);
+  border-radius: var(--radius);
   margin: 10px 0;
+  transition: border-color 0.15s;
 }
-details summary {
-  padding: 13px 16px;
+.p5-faq[open] {
+  border-left-color: var(--accent);
+}
+.p5-faq summary {
+  padding: 12px 16px;
   cursor: pointer;
-  font-weight: 600;
-  color: var(--text);
-  font-size: 0.92rem;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--primary);
+  list-style: none;
 }
-details .content { padding: 0 16px 14px; }
-
-.footer {
-  text-align: center;
-  padding-top: 32px;
-  font-size: 0.82rem;
-  color: var(--text-dim);
+.p5-faq summary::-webkit-details-marker { display: none; }
+.p5-faq summary::before {
+  content: "[?] ";
+  color: var(--accent);
 }
-@media (max-width: 640px) { .toc ol { columns: 1; } }
+.p5-faq[open] summary::before {
+  content: "[>] ";
+}
+.p5-faq-body {
+  padding: 0 16px 14px;
+  font-size: 14px;
+  color: var(--secondary);
+  line-height: 1.75;
+}
 </style>
 </head>
 <body>
 
-<header class="topbar">
-  <div class="topbar-inner">
-    <div class="brand">
-      <span class="brand-dot"></span>
-      <span>overkazaf / sidecar</span>
+<header class="p5-header">
+  <nav class="p5-nav" aria-label="Primary Navigation">
+    <a class="p5-logo" href="./">sidecar</a>
+    <ul class="p5-menu">
+      <li><a href="#arch">arch</a></li>
+      <li><a href="#bench">bench</a></li>
+      <li><a href="#quickstart">quickstart</a></li>
+      <li><a href="#api">api</a></li>
+      <li><a href="#blog">blog</a></li>
+    </ul>
+    <div class="p5-controls">
+      <button type="button" class="p5-ctrl-btn" data-action="toggle-lang">[中文]</button>
+      <button type="button" class="p5-ctrl-btn" data-action="toggle-theme">[paper]</button>
+      <a class="p5-ctrl-btn" href="https://github.com/overkazaf/sidecar" target="_blank" rel="noopener" style="text-decoration:none">[git↗]</a>
     </div>
-    <nav class="eco-links" aria-label="Ecosystem">
-      <a class="eco-pill" href="https://overkazaf.github.io/mini_rootfs/">mini_rootfs</a>
-      <a class="eco-pill current" href="https://overkazaf.github.io/sidecar/">sidecar</a>
-      <a class="eco-pill" href="https://overkazaf.github.io/aria/">aria</a>
-    </nav>
-    <div class="nav-right">
-      <a class="gh-link" href="https://github.com/overkazaf/sidecar">GitHub ↗</a>
-      <div class="lang-toggle" role="group" aria-label="Language Switcher">
-        <button type="button" class="lang-btn active" id="btn-en" onclick="setLang('en')">EN</button>
-        <button type="button" class="lang-btn" id="btn-zh" onclick="setLang('zh')">中文</button>
-      </div>
-    </div>
-  </div>
+  </nav>
 </header>
 
-<div class="page">
-
-  <!-- HERO -->
-  <div class="header">
-    <div class="eyebrow">
-      <span class="en">ROOTLESS LINUX USER-NAMESPACE SUPERVISOR · PURE C · 35 KB</span>
-      <span class="zh">无 ROOT 用户命名空间沙箱守护器 · 纯 C 单文件 · 35 KB</span>
-    </div>
-    <h1>sidecar</h1>
-    <p class="sub en">
-      A 35 KB, single-file pure-C rootless <code>chroot</code> launcher and process supervisor for Linux. Combines <code>CLONE_NEWUSER | CLONE_NEWPID</code> isolation, <code>openpty()</code> line-buffered log streaming, 50 ms non-blocking TCP readiness gating, and zero-downtime <code>SIGUSR1</code> restarts — no root, no Docker.
-    </p>
-    <p class="sub zh">
-      仅 35 KB 的单文件纯 C 无特权 <code>chroot</code> 沙箱启动器与进程守护器。集 <code>CLONE_NEWUSER | CLONE_NEWPID</code> 隔离、<code>openpty()</code> 行缓冲实时日志、50 ms 非阻塞 TCP 端口探测与 <code>SIGUSR1</code> 进程内热重启于一体 —— 无需 root，无需 Docker。
-    </p>
-    <div class="stats">
-      <div class="stat"><div class="num">2,163 ms</div><div class="label en">Cold Startup (-7.5%)</div><div class="label zh">冷启动耗时 (-7.5%)</div></div>
-      <div class="stat"><div class="num">52.3 MB</div><div class="label en">Total RSS Memory</div><div class="label zh">常驻内存占用</div></div>
-      <div class="stat"><div class="num">35 KB</div><div class="label en">Stripped Binary</div><div class="label zh">编译产物体积</div></div>
-      <div class="stat"><div class="num">15.3 MB/s</div><div class="label en">Pipelined Decrypt</div><div class="label zh">流水线解密吞吐</div></div>
-    </div>
+<div class="p5-subbar" role="navigation" aria-label="Systems and Lossless Audio Trilogy">
+  <div class="p5-subbar-inner">
+    <span class="p5-subbar-label">
+      <span class="en">// Systems &amp; Lossless Audio Trilogy:</span>
+      <span class="zh">// 系统与无损音频三部曲:</span>
+    </span>
+    <a href="https://overkazaf.github.io/mini_rootfs/">mini_rootfs</a>
+    <a class="current" href="https://overkazaf.github.io/sidecar/">sidecar</a>
+    <a href="https://overkazaf.github.io/aria/">aria</a>
+    <span aria-hidden="true">|</span>
+    <a href="https://overkazaf.github.io/overkazaf/">~/arsenal</a>
+    <a href="https://overkazaf.github.io/blogs/">~/blogs</a>
   </div>
+</div>
 
-  <!-- TOC -->
-  <div class="toc">
-    <h3 class="en">Contents</h3>
-    <h3 class="zh">目录导航</h3>
-    <ol>
-      <li><a href="#what"><span class="en">Why sidecar?</span><span class="zh">为什么需要 sidecar？</span></a></li>
-      <li><a href="#architecture"><span class="en">Supervisor Architecture</span><span class="zh">事件循环与系统架构</span></a></li>
-      <li><a href="#isolation"><span class="en">User-Namespace Isolation &amp; Startup</span><span class="zh">命名空间隔离与启动时序</span></a></li>
-      <li><a href="#usage"><span class="en">Copyable Usage &amp; systemd Recipes</span><span class="zh">常用命令与 systemd 部署</span></a></li>
-      <li><a href="#comparison"><span class="en">OSS &amp; Wrapper Comparison Matrix</span><span class="zh">开源沙箱与三方方案对比</span></a></li>
-      <li><a href="#benchmarks"><span class="en">Dell R730 Production Benchmarks</span><span class="zh">Dell R730 实测性能基准</span></a></li>
-      <li><a href="#cli"><span class="en">Complete CLI &amp; JSON Event Reference</span><span class="zh">CLI 参数与 JSON 事件速查</span></a></li>
-      <li><a href="#faq"><span class="en">FAQ</span><span class="zh">常见问题解答</span></a></li>
-    </ol>
-  </div>
+<main class="p5-main">
 
-  <!-- 1. WHY SIDECAR -->
-  <section id="what">
-    <h2><span class="sn">01</span> <span class="en">Why sidecar?</span><span class="zh">为什么构建 sidecar？</span></h2>
-    <p class="en">
-      Running self-contained Linux or Android Bionic rootfs binaries (built via <a href="https://overkazaf.github.io/mini_rootfs/">mini_rootfs</a> or powering <a href="https://overkazaf.github.io/aria/">aria</a>) in production usually forces an unpleasant choice: grant dangerous <code>sudo chroot</code> privileges, pull a 300 MB Docker stack, or use opaque closed-source wrappers that swallow stdout logs and hang on stale auth sessions. <code>sidecar</code> solves all four in ~960 lines of auditable C.
-    </p>
-    <p class="zh">
-      在生产环境运行独立的 Linux 或 Android Bionic Rootfs 守护进程（如 <a href="https://overkazaf.github.io/mini_rootfs/">mini_rootfs</a> 构建的动态库环境，或支撑 <a href="https://overkazaf.github.io/aria/">aria</a> 的 FairPlay 解密服务）往往面临两难：要么赋予高危 <code>sudo chroot</code> 权限，要么引入数百 MB 的 Docker 容器栈，要么忍受闭源启动器吞没日志、无法优雅刷新的痛点。<code>sidecar</code> 用约 960 行纯 C 彻底解决这些问题。
-    </p>
+  <!-- ====== HERO TERMINAL ====== -->
+  <section class="p5-terminal" aria-label="sidecar terminal session">
+    <div class="p5-term-bar">
+      <span class="p5-dot"></span>
+      <span class="p5-dot"></span>
+      <span class="p5-dot"></span>
+      <span class="p5-term-title">+5@research: ~/sidecar</span>
+      <span class="p5-term-status">[CLONE_NEWUSER|NEWPID · 35 KB ELF]</span>
+    </div>
+    <div class="p5-term-body">
+      <div class="p5-line">
+        <span class="p5-prompt">+5@research</span>:<span class="p5-path">~/sidecar</span>$ <span class="p5-cmd">cat DESCRIPTION</span>
+      </div>
+      <h1>
+        <span class="en">35 KB Rootless User-Namespace <span class="p5-hl">chroot</span> Supervisor in Pure C</span>
+        <span class="zh">35 KB 单文件纯 C 无特权用户命名空间 <span class="p5-hl">chroot</span> 进程守护器</span>
+      </h1>
+      <div class="p5-line p5-out en">
+        Single-file ~960-LOC pure-C Linux launcher &amp; daemon supervisor combining <code>unshare(CLONE_NEWUSER | CLONE_NEWPID)</code> isolation, <code>openpty()</code> line-buffered log streaming, 50 ms non-blocking TCP readiness gating, and zero-downtime <code>SIGUSR1</code> restarts — no root, no Docker.
+      </div>
+      <div class="p5-line p5-out zh">
+        仅约 960 行单文件纯 C 实现的 Linux 无 root 沙箱启动器与进程守护器：融合 <code>CLONE_NEWUSER | CLONE_NEWPID</code> 用户态命名空间隔离、<code>openpty()</code> 实时行缓冲抽水、50 ms 非阻塞 TCP 端口就绪探测与 <code>SIGUSR1</code> 进程内热重启 —— 无需 root，零容器损耗。
+      </div>
 
-    <div class="card-grid">
-      <div class="card">
-        <h4 class="en">100% Rootless</h4>
-        <h4 class="zh">零 Root 权限</h4>
-        <p class="en">Maps your unprivileged UID to UID 0 inside <code>CLONE_NEWUSER | CLONE_NEWPID</code> so <code>chroot()</code> works safely as a normal user.</p>
-        <p class="zh">通过 <code>CLONE_NEWUSER | CLONE_NEWPID</code> 将普通用户映射为空间内 UID 0，无需特权即可安全执行 <code>chroot()</code>。</p>
+      <div class="p5-term-trace">
+        <div class="p5-line">
+          <span class="p5-prompt">+5@research</span>:<span class="p5-path">~/sidecar</span>$ <span class="p5-cmd">./sidecar --rootfs ./chroot --wait-port 47010,47020 --json-events -- /bin/wrapper</span>
+        </div>
+        <div class="p5-line"><span class="p5-path">[userns]</span> <span class="p5-out">openpty(/dev/pts/4) -&gt; unshare(</span><span class="p5-hl">CLONE_NEWUSER | CLONE_NEWPID</span><span class="p5-out">) · uid_map="0 1000 1" · chroot("./chroot")</span></div>
+        <div class="p5-line"><span class="p5-dim">{"t":2,"event":"child_forked","gen":1,"host_pid":28491,"ns_pid":1,"bin":"/bin/wrapper"}</span></div>
+        <div class="p5-line"><span class="p5-dim">{"t":4,"event":"child_supervising","poll_fds":["pty_master","self_pipe"],"wait_ports":[47010,47020],"tick_ms":50}</span></div>
+        <div class="p5-line"><span class="p5-warn">[pty]</span>    <span class="p5-out">wrapper: Bionic linker initialized · binding RPC 127.0.0.1:47010 (decrypt), 127.0.0.1:47020 (m3u8)</span></div>
+        <div class="p5-line"><span class="p5-hl">[ready]</span>  <span class="p5-out">{"t":148,"event":"port_probe_first"} -&gt;</span> <span class="p5-hl">ready in 148ms, RSS 0.84 MiB</span> <span class="p5-out">· SIGUSR1 hot-reload armed</span> <span class="p5-cursor"></span></div>
       </div>
-      <div class="card">
-        <h4 class="en">Zero Container Tax</h4>
-        <h4 class="zh">零容器运行时开销</h4>
-        <p class="en">35 KB native ELF binary compiled in &lt;1 s with <code>cc -O2 -lutil</code>. No containerd, no image layers, no virtual bridge latency.</p>
-        <p class="zh"><code>cc -O2 -lutil</code> 1 秒内编译出 35 KB 原生二进制，无守护进程、无镜像分层与虚拟网桥损耗。</p>
-      </div>
-      <div class="card">
-        <h4 class="en">Line-Buffered PTY + JSON</h4>
-        <h4 class="zh">PTY 实时流 + JSON 遥测</h4>
-        <p class="en"><code>openpty()</code> forces child libc into line-buffered output while <code>--json-events</code> emits millisecond telemetry on <code>stderr</code>.</p>
-        <p class="zh"><code>openpty()</code> 让子进程实时吐出每一行初始化/登录日志，同时支持 <code>--json-events</code> 结构化监控事件流。</p>
-      </div>
-      <div class="card">
-        <h4 class="en">50 ms Gate &amp; SIGUSR1</h4>
-        <h4 class="zh">50 ms 就绪探测与热重启</h4>
-        <p class="en">Interleaves non-blocking TCP probes with PTY draining and supports in-process <code>SIGUSR1</code> child restarts under a stable PID.</p>
-        <p class="zh">在抽水 PTY 的同时以 50 ms 探测端口就绪，支持 <code>SIGUSR1</code> 保持主进程 PID 不变的进程内热重启。</p>
+
+      <div class="p5-actions">
+        <a class="p5-btn p5-btn-primary" href="#quickstart">
+          <span class="en">&gt; ./quickstart</span>
+          <span class="zh">&gt; 编译与部署实战</span>
+        </a>
+        <a class="p5-btn" href="#arch">
+          <span class="en">./arch (poll loop)</span>
+          <span class="zh">./arch (事件循环)</span>
+        </a>
+        <a class="p5-btn" href="#bench">
+          <span class="en">./bench (Dell R730)</span>
+          <span class="zh">./bench (R730 基准)</span>
+        </a>
+        <a class="p5-btn" href="#api">
+          <span class="en">./api (CLI &amp; JSON)</span>
+          <span class="zh">./api (参数与遥测)</span>
+        </a>
+        <a class="p5-btn" href="https://github.com/overkazaf/sidecar" target="_blank" rel="noopener">GitHub ↗</a>
       </div>
     </div>
   </section>
 
-  <!-- 2. ARCHITECTURE -->
-  <section id="architecture">
-    <h2><span class="sn">02</span> <span class="en">Supervisor Architecture</span><span class="zh">事件循环与系统架构</span></h2>
-    <p class="en"><code>sidecar</code> multiplexes PTY output forwarding, self-pipe signal delivery, and 50 ms non-blocking loopback TCP port probes inside a single race-free <code>poll()</code> loop:</p>
-    <p class="zh"><code>sidecar</code> 在单个无竞态 <code>poll()</code> 事件循环中同时驱动 PTY 日志抽水、Self-Pipe 信号转发与 50 ms 非阻塞本地 TCP 端口就绪探测：</p>
+  <!-- ====== TELEMETRY METRICS ====== -->
+  <div class="p5-metrics" aria-label="Key Engineering Telemetry">
+    <div class="p5-metric">
+      <div class="p5-metric-val">35 KB</div>
+      <div class="p5-metric-label">
+        <span class="en">stripped ELF64 (~960 LOC C)</span>
+        <span class="zh">单文件纯 C 编译产物体积</span>
+      </div>
+    </div>
+    <div class="p5-metric">
+      <div class="p5-metric-val">0.84 MiB</div>
+      <div class="p5-metric-label">
+        <span class="en">supervisor RSS (52.3 MB total)</span>
+        <span class="zh">守护器自身内存 (含载荷 52.3MB)</span>
+      </div>
+    </div>
+    <div class="p5-metric">
+      <div class="p5-metric-val">2,163 ms</div>
+      <div class="p5-metric-label">
+        <span class="en">full cold start (-7.5% vs wrapper)</span>
+        <span class="zh">R730 全链路冷启动 (-7.5%)</span>
+      </div>
+    </div>
+    <div class="p5-metric">
+      <div class="p5-metric-val">15.3 MB/s</div>
+      <div class="p5-metric-label">
+        <span class="en">sustained TCP_NODELAY decrypt</span>
+        <span class="zh">流水线持续解密吞吐</span>
+      </div>
+    </div>
+  </div>
 
-    <div class="diagram">
-      <svg viewBox="0 0 820 400" xmlns="http://www.w3.org/2000/svg" font-family="'IBM Plex Mono', monospace">
+  <!-- ====== 01. ARCHITECTURE ====== -->
+  <section class="p5-section" id="arch">
+    <h2>
+      <span class="en">Supervisor Architecture &amp; User-Namespace Isolation</span>
+      <span class="zh">单线程 poll() 事件循环与无特权命名空间架构</span>
+    </h2>
+    <div class="p5-meta">
+      <span class="en">source: sidecar.c · CLONE_NEWUSER | CLONE_NEWPID · openpty() · self-pipe signal loop</span>
+      <span class="zh">核心机制: sidecar.c · CLONE_NEWUSER | CLONE_NEWPID · openpty() 行缓冲 · Self-Pipe 信号</span>
+    </div>
+
+    <div class="p5-prose">
+      <p class="en">
+        Running self-contained Linux or Android Bionic rootfs daemons (built with <a class="p5-link" href="https://overkazaf.github.io/mini_rootfs/">mini_rootfs</a> or powering <a class="p5-link" href="https://overkazaf.github.io/aria/">aria</a>) in production historically forced a bad trade-off: unsafe <code>sudo chroot</code>, a 300+ MB Docker daemon, or closed-source wrappers that swallow block-buffered stdout logs and hang on stale auth tokens. <code>sidecar</code> eliminates all four in ~960 lines of auditable C.
+      </p>
+      <p class="zh">
+        在生产环境托管独立的 Linux 或 Android Bionic Rootfs 守护进程（如 <a class="p5-link" href="https://overkazaf.github.io/mini_rootfs/">mini_rootfs</a> 构建的动态库环境，或支撑 <a class="p5-link" href="https://overkazaf.github.io/aria/">aria</a> 的 FairPlay 解密实例）往往面临两难：要么授予高危 <code>sudo chroot</code>，要么引入数百 MB 的 Docker 守护栈，要么忍受闭源包装器吞没缓冲日志与会话假死。<code>sidecar</code> 用约 960 行可审计纯 C 彻底破局。
+      </p>
+    </div>
+
+    <div class="p5-grid">
+      <article class="p5-entry">
+        <div>
+          <div class="p5-entry-head">
+            <div class="p5-entry-title">
+              <span class="en">100% Rootless UID Mapping</span>
+              <span class="zh">100% 零 Root 特权映射</span>
+            </div>
+          </div>
+          <div class="p5-entry-body en">
+            Maps your unprivileged host UID/GID to <code>0</code> inside <code>CLONE_NEWUSER | CLONE_NEWPID</code> via <code>/proc/self/uid_map</code>, unlocking scoped <code>CAP_SYS_CHROOT</code> with zero host privilege escalation.
+          </div>
+          <div class="p5-entry-body zh">
+            通过 <code>CLONE_NEWUSER | CLONE_NEWPID</code> 与 <code>/proc/self/uid_map</code> 将普通宿主机 UID 映射为沙箱内 UID 0，安全取得作用域受限的 <code>CAP_SYS_CHROOT</code>。
+          </div>
+        </div>
+        <div class="p5-entry-foot">
+          <span class="p5-tag">userns</span>
+          <span>CAP_SYS_CHROOT</span>
+        </div>
+      </article>
+
+      <article class="p5-entry">
+        <div>
+          <div class="p5-entry-head">
+            <div class="p5-entry-title">
+              <span class="en">Line-Buffered openpty() + JSON</span>
+              <span class="zh">openpty() 行缓冲与 JSON 遥测</span>
+            </div>
+          </div>
+          <div class="p5-entry-body en">
+            Allocates a pseudo-terminal before <code>unshare()</code> so child libc sees <code>isatty() == 1</code> and flushes every log line immediately, while <code>--json-events</code> emits millisecond lifecycle telemetry on <code>stderr</code>.
+          </div>
+          <div class="p5-entry-body zh">
+            在进入命名空间前分配 PTY 伪终端，迫使子进程 libc 启用行缓冲实时吐出登录/初始化日志，同时支持 <code>--json-events</code> 输出毫秒级结构化事件流。
+          </div>
+        </div>
+        <div class="p5-entry-foot">
+          <span class="p5-tag">openpty</span>
+          <span>--json-events</span>
+        </div>
+      </article>
+
+      <article class="p5-entry">
+        <div>
+          <div class="p5-entry-head">
+            <div class="p5-entry-title">
+              <span class="en">50 ms TCP Gate &amp; SIGUSR1 Reload</span>
+              <span class="zh">50 ms 就绪门控与 SIGUSR1 热重启</span>
+            </div>
+          </div>
+          <div class="p5-entry-body en">
+            Interleaves 50 ms non-blocking loopback TCP probes with PTY reads inside one race-free <code>poll()</code> loop, and restarts stale child generations on <code>SIGUSR1</code> while keeping the supervisor PID stable.
+          </div>
+          <div class="p5-entry-body zh">
+            在单线程无竞态 <code>poll()</code> 循环中交错执行 PTY 抽水与 50 ms 非阻塞本地 TCP 探测，并支持 <code>SIGUSR1</code> 保持守护器主 PID 不变的进程内原地热重启。
+          </div>
+        </div>
+        <div class="p5-entry-foot">
+          <span class="p5-tag">poll-loop</span>
+          <span>SIGUSR1</span>
+        </div>
+      </article>
+    </div>
+
+    <div class="p5-diagram">
+      <svg viewBox="0 0 840 404" xmlns="http://www.w3.org/2000/svg" font-family="'JetBrains Mono', monospace">
         <defs>
-          <marker id="a-blue" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="#60a5fa"/></marker>
-          <marker id="a-grn" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="#34d399"/></marker>
-          <marker id="a-amb" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="#fbbf24"/></marker>
+          <marker id="a-grn" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="#50fa7b"/></marker>
+          <marker id="a-cyn" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="#8be9fd"/></marker>
+          <marker id="a-amb" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="#ffb86c"/></marker>
         </defs>
 
+        <rect x="0" y="0" width="840" height="404" rx="4" fill="#0a0d10"/>
+
         <!-- Host Boundary -->
-        <rect x="14" y="14" width="792" height="372" rx="12" fill="#0c121e" stroke="#22304a" stroke-width="1.5"/>
-        <text x="30" y="36" fill="#697c9c" font-size="10.5" font-weight="600">HOST LINUX KERNEL (unprivileged_userns_clone = 1)</text>
+        <rect x="14" y="14" width="812" height="376" rx="4" fill="#0e1216" stroke="rgba(80,250,123,0.25)" stroke-width="1.3"/>
+        <text x="28" y="36" fill="#50fa7b" font-size="10.5" font-weight="700">// HOST LINUX KERNEL (unprivileged_userns_clone = 1 · zero root)</text>
 
         <!-- Signals -->
-        <text x="28" y="88" fill="#f87171" font-size="10" font-weight="600">SIGTERM/INT</text>
-        <line x1="112" y1="84" x2="152" y2="84" stroke="#f87171" stroke-width="1.5" marker-end="url(#a-blue)"/>
-        <text x="28" y="114" fill="#fbbf24" font-size="10" font-weight="600">SIGUSR1</text>
-        <line x1="112" y1="110" x2="152" y2="110" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#a-amb)"/>
+        <text x="26" y="90" fill="#ff5577" font-size="10" font-weight="700">SIGTERM/INT</text>
+        <line x1="114" y1="86" x2="154" y2="86" stroke="#8be9fd" stroke-width="1.4" marker-end="url(#a-cyn)"/>
+        <text x="26" y="116" fill="#ffb86c" font-size="10" font-weight="700">SIGUSR1</text>
+        <line x1="114" y1="112" x2="154" y2="112" stroke="#ffb86c" stroke-width="1.4" marker-end="url(#a-amb)"/>
 
         <!-- sidecar process -->
-        <rect x="156" y="48" width="630" height="322" rx="10" fill="#101726" stroke="#60a5fa" stroke-width="1.8"/>
-        <text x="174" y="70" fill="#60a5fa" font-size="11.5" font-weight="700">sidecar Supervisor (35 KB, stable PID across generations)</text>
+        <rect x="158" y="48" width="648" height="324" rx="4" fill="#151b21" stroke="#50fa7b" stroke-width="1.6"/>
+        <text x="176" y="70" fill="#50fa7b" font-size="11" font-weight="700">$ sidecar Supervisor (35 KB ELF · RSS 0.84 MiB · stable PID across generations)</text>
 
         <!-- 3 top components -->
-        <rect x="174" y="84" width="186" height="58" rx="7" fill="#151f33" stroke="#f87171"/>
-        <text x="267" y="106" fill="#e7eef8" font-size="10" font-weight="600" text-anchor="middle">Self-Pipe Signal Loop</text>
-        <text x="267" y="124" fill="#a3b3cc" font-size="8.5" text-anchor="middle">grace timer / generation++</text>
+        <rect x="176" y="84" width="192" height="58" rx="3" fill="#0e1216" stroke="#8be9fd" stroke-width="1.3"/>
+        <text x="272" y="106" fill="#8be9fd" font-size="10" font-weight="700" text-anchor="middle">Self-Pipe Signal Loop</text>
+        <text x="272" y="124" fill="#a9b4be" font-size="8.5" text-anchor="middle">grace timer / generation++</text>
 
-        <rect x="376" y="84" width="186" height="58" rx="7" fill="#151f33" stroke="#fbbf24"/>
-        <text x="469" y="106" fill="#e7eef8" font-size="10" font-weight="600" text-anchor="middle">PTY Drain (openpty)</text>
-        <text x="469" y="124" fill="#a3b3cc" font-size="8.5" text-anchor="middle">[sidecar] main: line stream</text>
+        <rect x="384" y="84" width="192" height="58" rx="3" fill="#0e1216" stroke="#ffb86c" stroke-width="1.3"/>
+        <text x="480" y="106" fill="#ffb86c" font-size="10" font-weight="700" text-anchor="middle">PTY Drain (openpty)</text>
+        <text x="480" y="124" fill="#a9b4be" font-size="8.5" text-anchor="middle">[sidecar] line-buffered stream</text>
 
-        <rect x="578" y="84" width="190" height="58" rx="7" fill="#151f33" stroke="#34d399"/>
-        <text x="673" y="106" fill="#e7eef8" font-size="10" font-weight="600" text-anchor="middle">50 ms Port Probe</text>
-        <text x="673" y="124" fill="#a3b3cc" font-size="8.5" text-anchor="middle">--wait-ports + --ready-fd</text>
+        <rect x="592" y="84" width="196" height="58" rx="3" fill="#0e1216" stroke="#50fa7b" stroke-width="1.4"/>
+        <text x="690" y="106" fill="#50fa7b" font-size="10" font-weight="700" text-anchor="middle">50 ms Port Probe</text>
+        <text x="690" y="124" fill="#a9b4be" font-size="8.5" text-anchor="middle">--wait-ports + --ready-fd</text>
 
         <!-- User Namespace Box -->
-        <rect x="174" y="160" width="594" height="194" rx="8" fill="#0c121e" stroke="#34d399" stroke-width="1.4" stroke-dasharray="6,3"/>
-        <text x="190" y="181" fill="#34d399" font-size="10" font-weight="600">unshare(CLONE_NEWUSER | CLONE_NEWPID)  ·  uid_map: 0 &lt;- host_uid</text>
+        <rect x="176" y="160" width="612" height="196" rx="3" fill="#0a0d10" stroke="#50fa7b" stroke-width="1.4" stroke-dasharray="5,3"/>
+        <text x="192" y="181" fill="#50fa7b" font-size="10" font-weight="700">unshare(CLONE_NEWUSER | CLONE_NEWPID)  ·  uid_map: 0 &lt;- host_uid</text>
 
         <!-- Chroot Box -->
-        <rect x="194" y="194" width="554" height="146" rx="7" fill="#131c2e" stroke="#38bdf8" stroke-width="1.2"/>
-        <text x="210" y="213" fill="#38bdf8" font-size="9.5" font-weight="600">chroot("./rootfs")  ·  Android Bionic / mini_rootfs environment</text>
+        <rect x="196" y="194" width="572" height="148" rx="3" fill="#0e1216" stroke="#8be9fd" stroke-width="1.2"/>
+        <text x="212" y="214" fill="#8be9fd" font-size="9.5" font-weight="700">chroot("./rootfs")  ·  Android Bionic / mini_rootfs runtime</text>
 
-        <rect x="230" y="226" width="482" height="46" rx="6" fill="#151f33" stroke="#60a5fa" stroke-width="1.4"/>
-        <text x="471" y="247" fill="#e7eef8" font-size="12" font-weight="700" text-anchor="middle">/system/bin/main -H 127.0.0.1 -D 47010 -M 47020 -F</text>
-        <text x="471" y="263" fill="#a3b3cc" font-size="8.5" text-anchor="middle">Sandboxed child daemon (slave PTY attached to stdin/stdout/stderr)</text>
+        <rect x="232" y="226" width="500" height="46" rx="3" fill="#151b21" stroke="#50fa7b" stroke-width="1.3"/>
+        <text x="482" y="247" fill="#e6edf3" font-size="11.5" font-weight="700" text-anchor="middle">/system/bin/main -H 127.0.0.1 -D 47010 -M 47020 -F</text>
+        <text x="482" y="263" fill="#a9b4be" font-size="8.5" text-anchor="middle">Sandboxed child PID 1 (slave PTY attached to stdin/stdout/stderr)</text>
 
-        <rect x="245" y="286" width="210" height="42" rx="6" fill="#0d281e" stroke="#34d399"/>
-        <text x="350" y="305" fill="#34d399" font-size="10.5" font-weight="600" text-anchor="middle">TCP 127.0.0.1:47010</text>
-        <text x="350" y="319" fill="#a3b3cc" font-size="8" text-anchor="middle">Pipelined Sample Decrypt RPC</text>
+        <rect x="248" y="286" width="218" height="44" rx="3" fill="#151b21" stroke="#50fa7b" stroke-width="1.3"/>
+        <text x="357" y="305" fill="#50fa7b" font-size="10.2" font-weight="700" text-anchor="middle">TCP 127.0.0.1:47010</text>
+        <text x="357" y="320" fill="#a9b4be" font-size="8.2" text-anchor="middle">Pipelined Sample Decrypt RPC</text>
 
-        <rect x="485" y="286" width="210" height="42" rx="6" fill="#13233f" stroke="#60a5fa"/>
-        <text x="590" y="305" fill="#60a5fa" font-size="10.5" font-weight="600" text-anchor="middle">TCP 127.0.0.1:47020</text>
-        <text x="590" y="319" fill="#a3b3cc" font-size="8" text-anchor="middle">HLS Master Playlist m3u8 RPC</text>
+        <rect x="496" y="286" width="218" height="44" rx="3" fill="#151b21" stroke="#8be9fd" stroke-width="1.3"/>
+        <text x="605" y="305" fill="#8be9fd" font-size="10.2" font-weight="700" text-anchor="middle">TCP 127.0.0.1:47020</text>
+        <text x="605" y="320" fill="#a9b4be" font-size="8.2" text-anchor="middle">HLS Master Playlist m3u8 RPC</text>
       </svg>
+    </div>
+
+    <div class="p5-insight">
+      <div class="p5-insight-head">
+        <span class="p5-insight-tag"><span class="en">[INSIGHT]</span><span class="zh">[启发时刻]</span></span>
+        <span class="p5-insight-title">
+          <span class="en">Why openpty() + Interleaved poll() Solves Both 4 KB Pipe Blindness and Readiness Deadlocks</span>
+          <span class="zh">为什么 openpty() + 交错 poll() 能同时消灭 4 KB 管道盲区与启动死锁？</span>
+        </span>
+      </div>
+      <div class="p5-prose">
+        <p class="en" style="margin-bottom:0">
+          When a supervisor attaches standard pipes to a daemon, glibc/Bionic switches <code>stdout</code> to 4 KB full block buffering — hiding interactive 2FA prompts or crash diagnostics until exit. Allocating a PTY via <code>openpty()</code> before <code>unshare()</code> makes <code>isatty()</code> true inside the user namespace without needing a mounted <code>devpts</code> inside the chroot, while draining the PTY master continuously during 50 ms <code>O_NONBLOCK</code> TCP probes guarantees the child never blocks on a full TTY kernel buffer before binding its ports.
+        </p>
+        <p class="zh" style="margin-bottom:0">
+          若用普通匿名管道连接子进程，C 标准库会自动退化为 4 KB 全缓冲模式，导致认证提示与早期报错被全部吞没。<code>sidecar</code> 在进入 <code>unshare()</code> 前于宿主机侧调用 <code>openpty()</code>，既无需在极简 chroot 内挂载 <code>devpts</code> 就能令子进程 <code>isatty()</code> 返回真值实现逐行刷新，又在 50 ms 非阻塞端口探测间隙持续抽水 PTY 主端，彻底杜绝子进程因终端写缓冲满而卡死在监听端口之前的隐患。
+        </p>
+      </div>
     </div>
   </section>
 
-  <!-- 3. ISOLATION & STARTUP -->
-  <section id="isolation">
-    <h2><span class="sn">03</span> <span class="en">Namespace Sequence &amp; Cold-Start Optimization</span><span class="zh">命名空间序列与 v4 冷启动优化</span></h2>
-    <p class="en">
-      In v4, <code>sidecar</code> allocates the PTY before namespace creation, strips <code>CLONE_NEWNS</code> down to <code>CLONE_NEWUSER | CLONE_NEWPID</code>, and tightens the port-readiness probe tick from 200 ms to 50 ms — cutting cold startup to <strong>2,163 ms</strong> (7.5% faster than <code>wrapper</code>):
-    </p>
-    <p class="zh">
-      在 v4 版本中，<code>sidecar</code> 在进入命名空间前完成 PTY 分配，将命名空间精简为 <code>CLONE_NEWUSER | CLONE_NEWPID</code>（省去挂载命名空间开销），并将端口探测周期从 200 ms 缩短至 50 ms，使冷启动降至 <strong>2,163 ms</strong>（比闭源 <code>wrapper</code> 快 7.5%）：
-    </p>
+  <!-- ====== 02. BENCHMARKS & MATRIX ====== -->
+  <section class="p5-section" id="bench">
+    <h2>
+      <span class="en">Dell PowerEdge R730 Benchmarks &amp; Linux Sandbox Matrix</span>
+      <span class="zh">Dell PowerEdge R730 生产基准与开源沙箱横向对比</span>
+    </h2>
+    <div class="p5-meta">
+      <span class="en">rig: 80-core Xeon E5-2698 v4 · 94 GB RAM · Ubuntu 22.04 · 47.7 MB 24-bit/48kHz ALAC (2,650 samples)</span>
+      <span class="zh">测试平台: 80 核 Xeon E5-2698 v4 · 94 GB RAM · Ubuntu 22.04 · 47.7 MB 24-bit/48kHz ALAC 音轨</span>
+    </div>
 
-    <div class="diagram">
-      <svg viewBox="0 0 760 190" xmlns="http://www.w3.org/2000/svg" font-family="'IBM Plex Mono', monospace">
-        <text x="20" y="22" fill="#e7eef8" font-size="10.5" font-weight="600">COLD STARTUP TIMELINE (Dell PowerEdge R730, median of 5 runs)</text>
-        <line x1="95" y1="45" x2="725" y2="45" stroke="#22304a" stroke-width="1"/>
-        <text x="95" y="39" fill="#697c9c" font-size="8" text-anchor="middle">0 ms</text>
-        <text x="252" y="39" fill="#697c9c" font-size="8" text-anchor="middle">1,000 ms</text>
-        <text x="410" y="39" fill="#697c9c" font-size="8" text-anchor="middle">2,000 ms</text>
-        <text x="567" y="39" fill="#697c9c" font-size="8" text-anchor="middle">3,000 ms</text>
-        <text x="725" y="39" fill="#697c9c" font-size="8" text-anchor="middle">5,000+ ms</text>
+    <div class="p5-prose">
+      <p class="en">
+        In v4, pre-namespace PTY allocation, stripping unnecessary <code>CLONE_NEWNS</code> mount namespace overhead down to <code>CLONE_NEWUSER | CLONE_NEWPID</code>, and tightening the readiness tick from 200 ms to 50 ms cut full cold startup to <strong>2,163 ms</strong> (7.5% faster than closed-source <code>wrapper</code>). Full report in <a class="p5-link" href="https://github.com/overkazaf/sidecar/blob/main/docs/BENCHMARK.md" target="_blank" rel="noopener">docs/BENCHMARK.md</a>.
+      </p>
+      <p class="zh">
+        在 v4 版本中，通过前置 PTY 分配、裁剪冗余的 <code>CLONE_NEWNS</code> 挂载命名空间开销（仅保留 <code>CLONE_NEWUSER | CLONE_NEWPID</code>）以及将端口探测周期从 200 ms 压缩至 50 ms，全链路冷启动降至 <strong>2,163 ms</strong>（比闭源 <code>wrapper</code> 快 7.5%）。完整测试报告见 <a class="p5-link" href="https://github.com/overkazaf/sidecar/blob/main/docs/BENCHMARK.md" target="_blank" rel="noopener">docs/BENCHMARK.md</a>。
+      </p>
+    </div>
+
+    <div class="p5-diagram">
+      <svg viewBox="0 0 780 192" xmlns="http://www.w3.org/2000/svg" font-family="'JetBrains Mono', monospace">
+        <rect x="0" y="0" width="780" height="192" rx="4" fill="#0a0d10"/>
+        <text x="20" y="24" fill="#50fa7b" font-size="10.5" font-weight="700">// COLD STARTUP TIMELINE (Dell PowerEdge R730 · median of 5 runs)</text>
+        <line x1="102" y1="46" x2="745" y2="46" stroke="rgba(80,250,123,0.22)" stroke-width="1"/>
+        <text x="102" y="39" fill="#5d6b76" font-size="8.2" text-anchor="middle">0 ms</text>
+        <text x="262" y="39" fill="#5d6b76" font-size="8.2" text-anchor="middle">1,000 ms</text>
+        <text x="423" y="39" fill="#5d6b76" font-size="8.2" text-anchor="middle">2,000 ms</text>
+        <text x="584" y="39" fill="#5d6b76" font-size="8.2" text-anchor="middle">3,000 ms</text>
+        <text x="745" y="39" fill="#5d6b76" font-size="8.2" text-anchor="middle">5,000+ ms</text>
 
         <!-- sidecar v4 -->
-        <text x="85" y="78" fill="#60a5fa" font-size="9.5" font-weight="600" text-anchor="end">sidecar v4</text>
-        <rect x="95" y="64" width="16" height="20" rx="3" fill="#60a5fa"/>
-        <rect x="113" y="64" width="322" height="20" rx="3" fill="#1e3a5f" stroke="#60a5fa"/>
-        <text x="274" y="78" fill="#e7eef8" font-size="8.5" text-anchor="middle">userns + chroot + FairPlay init + 50ms probes</text>
-        <text x="445" y="78" fill="#34d399" font-size="9.5" font-weight="700">2,163 ms (-7.5%)</text>
+        <text x="92" y="80" fill="#50fa7b" font-size="9.5" font-weight="700" text-anchor="end">sidecar v4</text>
+        <rect x="102" y="65" width="18" height="22" rx="2" fill="#50fa7b"/>
+        <rect x="122" y="65" width="328" height="22" rx="2" fill="#0e1216" stroke="#50fa7b" stroke-width="1.4"/>
+        <text x="286" y="80" fill="#e6edf3" font-size="8.5" text-anchor="middle">userns + chroot + FairPlay init + 50ms probes</text>
+        <text x="460" y="80" fill="#50fa7b" font-size="9.5" font-weight="700">2,163 ms (-7.5%)</text>
 
         <!-- wrapper -->
-        <text x="85" y="118" fill="#a3b3cc" font-size="9.5" text-anchor="end">wrapper</text>
-        <rect x="95" y="104" width="368" height="20" rx="3" fill="#151f33" stroke="#33486e"/>
-        <text x="279" y="118" fill="#a3b3cc" font-size="8.5" text-anchor="middle">closed binary (no PTY, no readiness probe)</text>
-        <text x="473" y="118" fill="#a3b3cc" font-size="9.5">2,338 ms</text>
+        <text x="92" y="120" fill="#8be9fd" font-size="9.5" text-anchor="end">wrapper</text>
+        <rect x="102" y="105" width="376" height="22" rx="2" fill="#0e1216" stroke="#8be9fd" stroke-width="1.1"/>
+        <text x="290" y="120" fill="#a9b4be" font-size="8.5" text-anchor="middle">closed binary (no PTY, no readiness probe)</text>
+        <text x="488" y="120" fill="#8be9fd" font-size="9.5">2,338 ms</text>
 
         <!-- wrapper-v2 -->
-        <text x="85" y="158" fill="#697c9c" font-size="9.5" text-anchor="end">wrapper-v2</text>
-        <rect x="95" y="144" width="610" height="20" rx="3" fill="#151f33" stroke="#22304a"/>
-        <text x="400" y="158" fill="#697c9c" font-size="8.5" text-anchor="middle">Docker container boot + Rust supervisor + daemon init</text>
-        <text x="712" y="158" fill="#f87171" font-size="9" text-anchor="end">~5-8s (est.)</text>
+        <text x="92" y="160" fill="#ffb86c" font-size="9.5" text-anchor="end">wrapper-v2</text>
+        <rect x="102" y="145" width="560" height="22" rx="2" fill="#0e1216" stroke="#ffb86c" stroke-width="1.1" stroke-dasharray="4,3"/>
+        <text x="382" y="160" fill="#a9b4be" font-size="8.5" text-anchor="middle">Docker container boot + Rust supervisor + daemon init</text>
+        <text x="672" y="160" fill="#ffb86c" font-size="9">~5-8s (Docker)</text>
       </svg>
+    </div>
+
+    <div class="p5-table-wrap">
+      <table class="p5-table">
+        <thead>
+          <tr>
+            <th><span class="en">Production Metric (R730)</span><span class="zh">生产实测指标 (R730)</span></th>
+            <th>wrapper (closed)</th>
+            <th>sidecar v4 (pure C)</th>
+            <th><span class="en">Delta / Outcome</span><span class="zh">优化幅度</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong><span class="en">Supervisor Launch + Readiness</span><span class="zh">沙箱初始化 / 全链路冷启动</span></strong></td>
+            <td>2,338 ms (blind sleep)</td>
+            <td class="p5-cell-hl">148 ms harness / 2,163 ms full</td>
+            <td class="p5-cell-hl">-7.5% faster + deterministic gate</td>
+          </tr>
+          <tr>
+            <td><strong><span class="en">Pipelined Decrypt (TCP_NODELAY)</span><span class="zh">流水线解密吞吐 (TCP_NODELAY)</span></strong></td>
+            <td>3.18 s (15.0 MB/s)</td>
+            <td class="p5-cell-hl">3.12 s (15.3 MB/s)</td>
+            <td class="p5-cell-hl">+2.0% sustained throughput</td>
+          </tr>
+          <tr>
+            <td><strong><span class="en">Memory Footprint (RSS)</span><span class="zh">常驻内存占用 (RSS)</span></strong></td>
+            <td>53.8 MB</td>
+            <td class="p5-cell-hl">0.84 MiB self / 52.3 MB total</td>
+            <td class="p5-cell-hl">3% lighter + 100% auditable</td>
+          </tr>
+          <tr>
+            <td><strong><span class="en">Batch Stability &amp; Session Recovery</span><span class="zh">连续批处理与会话自愈</span></strong></td>
+            <td>5/5 tracks (manual kill)</td>
+            <td class="p5-cell-hl">19/19 tracks + SIGUSR1 reload</td>
+            <td class="p5-cell-hl">In-process self-healing</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="p5-table-wrap">
+      <table class="p5-table">
+        <thead>
+          <tr>
+            <th><span class="en">Capability</span><span class="zh">能力矩阵</span></th>
+            <th>sidecar v4</th>
+            <th>bubblewrap</th>
+            <th>firejail</th>
+            <th>s6-supervise</th>
+            <th>wrapper</th>
+            <th>wrapper-v2</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Root / Setuid Needed</strong></td>
+            <td class="p5-cell-hl">No (userns)</td>
+            <td class="p5-cell-hl">No (userns)</td>
+            <td class="p5-cell-err">Yes (setuid)</td>
+            <td>No (no chroot)</td>
+            <td class="p5-cell-hl">No</td>
+            <td class="p5-cell-warn">Docker daemon</td>
+          </tr>
+          <tr>
+            <td><strong>PTY Line-Buffered Stream</strong></td>
+            <td class="p5-cell-hl">Built-in (openpty)</td>
+            <td>No</td>
+            <td>Optional (--tty)</td>
+            <td>External pipe</td>
+            <td class="p5-cell-warn">No (4KB block)</td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <td><strong>TCP Port Readiness Gate</strong></td>
+            <td class="p5-cell-hl">--wait-ports (50ms)</td>
+            <td>No</td>
+            <td>No</td>
+            <td>External script</td>
+            <td>No</td>
+            <td>Rust supervisor</td>
+          </tr>
+          <tr>
+            <td><strong>In-Process Hot Restart</strong></td>
+            <td class="p5-cell-hl">SIGUSR1 (same PID)</td>
+            <td>No</td>
+            <td>No</td>
+            <td>s6-svc -r</td>
+            <td>No</td>
+            <td>Container restart</td>
+          </tr>
+          <tr>
+            <td><strong>JSON Lifecycle Telemetry</strong></td>
+            <td class="p5-cell-hl">--json-events</td>
+            <td>No</td>
+            <td>No</td>
+            <td>No</td>
+            <td>No</td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <td><strong>Footprint &amp; Source</strong></td>
+            <td class="p5-cell-hl">35 KB · ~960 LOC C</td>
+            <td>~50 KB · C</td>
+            <td>~1.5 MB · C</td>
+            <td>~300 KB+ · C</td>
+            <td class="p5-cell-err">20 KB · Closed</td>
+            <td class="p5-cell-warn">200–500 MB image</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </section>
 
-  <!-- 4. USAGE EXAMPLES -->
-  <section id="usage">
-    <h2><span class="sn">04</span> <span class="en">Build, Usage &amp; systemd Recipes</span><span class="zh">编译、使用示例与 systemd 部署</span></h2>
-
-    <div class="code-wrap">
-      <div class="code-bar">
-        <span><span class="dots"><i class="dot r"></i><i class="dot y"></i><i class="dot g"></i></span>Build &amp; Headless Launch with Readiness Gate</span>
-        <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-      </div>
-      <div class="code-body">git clone https://github.com/overkazaf/sidecar.git &amp;&amp; cd sidecar
-make
-
-# Launch sandboxed daemon &amp; wait until both TCP ports accept connections
-./sidecar --userns --rootfs ./rootfs --bin /system/bin/main \
-  --wait-ports 47010,47020 --verbose \
-  -- -H 127.0.0.1 -M 47020 -D 47010 -F</div>
+  <!-- ====== 03. QUICKSTART ====== -->
+  <section class="p5-section" id="quickstart">
+    <h2>
+      <span class="en">Build, Multi-Worker Pool &amp; systemd Recipes</span>
+      <span class="zh">极速编译、多实例并发池与 systemd 生产部署</span>
+    </h2>
+    <div class="p5-meta">
+      <span class="en">build: cc -O2 -Wall -Wextra sidecar.c -lutil -o sidecar · zero third-party deps</span>
+      <span class="zh">编译命令: cc -O2 -Wall -Wextra sidecar.c -lutil -o sidecar · 零第三方依赖</span>
     </div>
 
-    <div class="code-wrap">
-      <div class="code-bar">
-        <span><span class="dots"><i class="dot r"></i><i class="dot y"></i><i class="dot g"></i></span>Multi-Instance Pool &amp; Zero-Downtime SIGUSR1 Refresh</span>
-        <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+    <div class="p5-code">
+      <div class="p5-code-head">
+        <span class="p5-code-head-left">
+          <span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span>
+          <span class="p5-code-lang">bash — build &amp; launch rootless chroot with tcp readiness gate</span>
+        </span>
+        <button type="button" class="p5-copy">[copy]</button>
       </div>
-      <div class="code-body"># Spawn 4 isolated instances for 4x parallel album decryption with aria
+      <pre><code>git clone https://github.com/overkazaf/sidecar.git &amp;&amp; cd sidecar
+make
+
+# Launch sandboxed daemon &amp; block readiness event until both TCP ports accept connections
+./sidecar --userns --rootfs ./rootfs --bin /system/bin/main \
+  --wait-ports 47010,47020 --json-events \
+  -- -H 127.0.0.1 -M 47020 -D 47010 -F</code></pre>
+    </div>
+
+    <div class="p5-code">
+      <div class="p5-code-head">
+        <span class="p5-code-head-left">
+          <span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span>
+          <span class="p5-code-lang">bash — 4-worker parallel pool for aria + zero-downtime SIGUSR1 refresh</span>
+        </span>
+        <button type="button" class="p5-copy">[copy]</button>
+      </div>
+      <pre><code># Spawn 4 isolated user-namespace instances for 4x parallel album decryption in aria
 for i in 0 1 2 3; do
   ./sidecar --rootfs ./rootfs --bin /system/bin/main \
     --wait-ports $((47010+i)),$((47020+i)) --json-events \
     -- -H 127.0.0.1 -D $((47010+i)) -M $((47020+i)) -F &amp;
 done
 
-# Refresh child session in-place without changing sidecar PID
-kill -USR1 $(pgrep -f sidecar)</div>
+# Hot-restart child sessions in-place without changing sidecar supervisor PIDs
+kill -USR1 $(pgrep -f sidecar)</code></pre>
     </div>
 
-    <div class="code-wrap">
-      <div class="code-bar">
-        <span><span class="dots"><i class="dot r"></i><i class="dot y"></i><i class="dot g"></i></span>/etc/systemd/system/sidecar.service</span>
-        <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+    <div class="p5-code">
+      <div class="p5-code-head">
+        <span class="p5-code-head-left">
+          <span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span>
+          <span class="p5-code-lang">ini — /etc/systemd/system/sidecar.service</span>
+        </span>
+        <button type="button" class="p5-copy">[copy]</button>
       </div>
-      <div class="code-body">[Unit]
-Description=sidecar Rootless Sandbox Supervisor
+      <pre><code>[Unit]
+Description=sidecar Rootless User-Namespace Sandbox Supervisor
 After=network.target
 
 [Service]
@@ -596,203 +589,168 @@ Restart=on-failure
 RestartSec=3
 
 [Install]
-WantedBy=multi-user.target</div>
+WantedBy=multi-user.target</code></pre>
     </div>
   </section>
 
-  <!-- 5. COMPARISON MATRIX -->
-  <section id="comparison">
-    <h2><span class="sn">05</span> <span class="en">Benchmark Matrix vs. Linux Sandboxes &amp; Wrappers</span><span class="zh">对比主流 Linux 沙箱与三方启动器</span></h2>
+  <!-- ====== 04. CLI & JSON TELEMETRY API ====== -->
+  <section class="p5-section" id="api">
+    <h2>
+      <span class="en">CLI Flags, JSON Telemetry Events &amp; Technical FAQ</span>
+      <span class="zh">全部 CLI 参数、JSON 状态事件与常见问题解答</span>
+    </h2>
+    <div class="p5-meta">
+      <span class="en">protocol: stderr one-line JSON {"t":ms,"event":"..."} · --ready-fd pipe notification</span>
+      <span class="zh">遥测协议: stderr 单行 JSON {"t":ms,"event":"..."} · --ready-fd 文件描述符就绪通知</span>
+    </div>
 
-    <div class="table-wrap">
-      <table>
+    <div class="p5-table-wrap">
+      <table class="p5-table">
         <thead>
           <tr>
-            <th><span class="en">Capability</span><span class="zh">特性指标</span></th>
-            <th><code>sidecar v4</code></th>
-            <th><code>bubblewrap</code></th>
-            <th><code>firejail</code></th>
-            <th><code>s6-supervise</code></th>
-            <th><code>wrapper</code></th>
-            <th><code>wrapper-v2</code></th>
+            <th>CLI Flag / Event</th>
+            <th>Default / Stream</th>
+            <th><span class="en">Specification in <code>sidecar.c</code></span><span class="zh"><code>sidecar.c</code> 行为规范</span></th>
           </tr>
         </thead>
         <tbody>
-          <tr>
-            <td><strong>Root / Setuid Needed</strong></td>
-            <td class="yes">No (userns)</td>
-            <td class="yes">No (userns)</td>
-            <td class="no">Yes (setuid root)</td>
-            <td>No (no chroot)</td>
-            <td class="yes">No</td>
-            <td>Docker daemon</td>
-          </tr>
-          <tr>
-            <td><strong>PTY Line-Buffered Output</strong></td>
-            <td class="yes">Built-in (openpty)</td>
-            <td class="no">No</td>
-            <td>Optional (--tty)</td>
-            <td class="no">External pipe</td>
-            <td class="no">No (buffered)</td>
-            <td class="no">No</td>
-          </tr>
-          <tr>
-            <td><strong>TCP Port Readiness Gate</strong></td>
-            <td class="yes">--wait-ports (50ms)</td>
-            <td class="no">No</td>
-            <td class="no">No</td>
-            <td class="no">External script</td>
-            <td class="no">No</td>
-            <td>Rust supervisor</td>
-          </tr>
-          <tr>
-            <td><strong>In-Process Hot Restart</strong></td>
-            <td class="yes">SIGUSR1 (same PID)</td>
-            <td class="no">No</td>
-            <td class="no">No</td>
-            <td>s6-svc -r</td>
-            <td class="no">No</td>
-            <td>Container restart</td>
-          </tr>
-          <tr>
-            <td><strong>JSON Lifecycle Telemetry</strong></td>
-            <td class="yes">--json-events</td>
-            <td class="no">No</td>
-            <td class="no">No</td>
-            <td class="no">No</td>
-            <td class="no">No</td>
-            <td class="no">No</td>
-          </tr>
-          <tr>
-            <td><strong>Footprint &amp; Source</strong></td>
-            <td class="yes">35 KB · ~960 LOC C</td>
-            <td>~50 KB · C</td>
-            <td>~1.5 MB · C</td>
-            <td>~300 KB+ · C</td>
-            <td class="no">20 KB · Closed</td>
-            <td>200-500 MB image</td>
-          </tr>
+          <tr><td><code>--rootfs PATH</code></td><td><code>./rootfs</code></td><td><span class="en">Target root filesystem directory passed to <code>chroot()</code>.</span><span class="zh"><code>chroot()</code> 切换的目标极简根文件系统目录。</span></td></tr>
+          <tr><td><code>--bin PATH</code></td><td><code>/system/bin/main</code></td><td><span class="en">Executable path inside chroot (sets child <code>argv[0]</code>; args after <code>--</code> forwarded).</span><span class="zh">chroot 内待执行二进制路径（<code>--</code> 后的参数原样透传给子进程）。</span></td></tr>
+          <tr><td><code>--cwd-in-chroot PATH</code></td><td><code>/</code></td><td><span class="en">Working directory switched via <code>chdir()</code> after entering chroot.</span><span class="zh">进入 chroot 后切换的工作目录。</span></td></tr>
+          <tr><td><code>--userns</code> / <code>--no-userns</code></td><td><code>--userns</code></td><td><span class="en">Rootless <code>CLONE_NEWUSER|CLONE_NEWPID</code> (default) vs traditional root chroot.</span><span class="zh">默认无 root 用户+PID 命名空间隔离，或回退到传统 root chroot。</span></td></tr>
+          <tr><td><code>--wait-ports P[,P..]</code></td><td><em>none</em></td><td><span class="en">Up to 16 loopback TCP ports probed every 50 ms with <code>O_NONBLOCK</code> sockets.</span><span class="zh">以 50 ms 周期非阻塞探测最多 16 个本地回环 TCP 端口。</span></td></tr>
+          <tr><td><code>--wait-timeout SECS</code></td><td><code>120</code></td><td><span class="en">Deadline in seconds before emitting <code>port_probe_timeout</code>.</span><span class="zh">等待全部端口就绪的超时秒数，超时触发 <code>port_probe_timeout</code>。</span></td></tr>
+          <tr><td><code>--ready-fd FD</code></td><td><em>off</em></td><td><span class="en">Writes <code>\1\n</code> once to file descriptor <code>FD</code> upon initial port readiness.</span><span class="zh">首次全部端口探测成功时向描述符 <code>FD</code> 写入一次 <code>\1\n</code> 信号。</span></td></tr>
+          <tr><td><code>--grace-secs SECS</code></td><td><code>10</code></td><td><span class="en">Grace window between forwarding <code>SIGTERM</code> and escalating to <code>SIGKILL</code>.</span><span class="zh">向子进程发送 <code>SIGTERM</code> 到升级强制 <code>SIGKILL</code> 的宽限秒数。</span></td></tr>
+          <tr><td><code>--pid-file PATH</code></td><td><em>none</em></td><td><span class="en">Atomically updates active child PID on every generation spawn.</span><span class="zh">每代子进程拉起时自动更新活跃子进程 PID 文件。</span></td></tr>
+          <tr><td><code>--no-pty</code> / <code>--no-dns-seed</code></td><td><em>off</em></td><td><span class="en">Disable PTY allocation (raw pipes), or skip <code>/etc/resolv.conf</code> seeding in root mode.</span><span class="zh">禁用 PTY 退回普通管道，或在 <code>--no-userns</code> 下跳过拷贝 DNS 配置。</span></td></tr>
+          <tr><td><code>--json-events</code> / <code>-v</code></td><td><em>off</em></td><td><span class="en">Emit structured JSON events (<code>child_forked</code>, <code>port_probe_first</code>, <code>child_restart_ack</code>) on stderr.</span><span class="zh">在 stderr 输出单行 JSON 生命周期遥测事件或详细诊断日志。</span></td></tr>
         </tbody>
       </table>
     </div>
-  </section>
 
-  <!-- 6. BENCHMARKS -->
-  <section id="benchmarks">
-    <h2><span class="sn">06</span> <span class="en">Controlled Benchmarks (Dell PowerEdge R730)</span><span class="zh">Dell PowerEdge R730 生产基准测试</span></h2>
-    <p class="en">Measured on 80-core Xeon E5-2698 v4, 94 GB RAM, Ubuntu 22.04 with a 47.7 MB 24-bit/48 kHz ALAC track (2,650 samples). Full report in <a href="https://github.com/overkazaf/sidecar/blob/main/docs/BENCHMARK.md">docs/BENCHMARK.md</a>.</p>
-    <p class="zh">测试平台：80 核 Xeon E5-2698 v4，94 GB RAM，Ubuntu 22.04；测试载荷：47.7 MB 24-bit/48 kHz ALAC 音轨（2,650 个样本）。完整方法见 <a href="https://github.com/overkazaf/sidecar/blob/main/docs/BENCHMARK.md">docs/BENCHMARK.md</a>。</p>
-
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Metric</th>
-            <th><code>wrapper</code></th>
-            <th><code>sidecar v4</code></th>
-            <th>Delta</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><td><strong>Cold Startup (median)</strong></td><td>2,338 ms</td><td class="yes">2,163 ms</td><td class="yes">sidecar 7.5% faster</td></tr>
-          <tr><td><strong>Pipelined Decrypt (TCP_NODELAY)</strong></td><td>3.18 s (15.0 MB/s)</td><td class="yes">3.12 s (15.3 MB/s)</td><td class="yes">+2% throughput</td></tr>
-          <tr><td><strong>Daemon Memory (RSS)</strong></td><td>53.8 MB</td><td class="yes">52.3 MB</td><td class="yes">sidecar 3% lighter</td></tr>
-          <tr><td><strong>Sequential &amp; Batch Stability</strong></td><td>5/5 tracks</td><td class="yes">19/19 tracks + SIGUSR1 recovery</td><td class="yes">Self-healing</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- 7. CLI & JSON EVENTS -->
-  <section id="cli">
-    <h2><span class="sn">07</span> <span class="en">Complete CLI &amp; JSON Telemetry Reference</span><span class="zh">全部命令行参数与 JSON 事件参考</span></h2>
-
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>Flag</th><th>Default</th><th><span class="en">Description</span><span class="zh">功能说明</span></th></tr>
-        </thead>
-        <tbody>
-          <tr><td><code>--rootfs PATH</code></td><td><code>./rootfs</code></td><td><span class="en">Target root filesystem directory for chroot</span><span class="zh">chroot 目标根文件系统路径</span></td></tr>
-          <tr><td><code>--bin PATH</code></td><td><code>/system/bin/main</code></td><td><span class="en">Executable path inside chroot (sets child argv[0])</span><span class="zh">chroot 内待执行程序路径</span></td></tr>
-          <tr><td><code>--cwd-in-chroot PATH</code></td><td><code>/</code></td><td><span class="en">Working directory inside chroot</span><span class="zh">chroot 后切换的工作目录</span></td></tr>
-          <tr><td><code>--userns</code> / <code>--no-userns</code></td><td><code>--userns</code></td><td><span class="en">Rootless <code>CLONE_NEWUSER|CLONE_NEWPID</code> vs real-root chroot</span><span class="zh">无 root 用户命名空间模式（默认）或传统 root chroot 模式</span></td></tr>
-          <tr><td><code>--wait-ports P[,P..]</code></td><td><em>none</em></td><td><span class="en">Up to 16 loopback TCP ports probed every 50 ms</span><span class="zh">以 50 ms 间隔探测最多 16 个本地回环 TCP 端口</span></td></tr>
-          <tr><td><code>--wait-timeout N</code></td><td><code>120</code></td><td><span class="en">Seconds before emitting <code>port_probe_timeout</code></span><span class="zh">等待端口就绪的最大超时秒数</span></td></tr>
-          <tr><td><code>--ready-fd N</code></td><td><em>off</em></td><td><span class="en">Writes <code>\1\n</code> once on initial port readiness</span><span class="zh">首次全部端口就绪时向 fd N 写入一次 <code>\1\n</code></span></td></tr>
-          <tr><td><code>--grace-secs N</code></td><td><code>10</code></td><td><span class="en">Grace period between SIGTERM and SIGKILL</span><span class="zh">SIGTERM 到强制 SIGKILL 的宽限秒数</span></td></tr>
-          <tr><td><code>--pid-file PATH</code></td><td><em>none</em></td><td><span class="en">Writes active child PID on each generation spawn</span><span class="zh">每次拉起子进程时写入子进程 PID</span></td></tr>
-          <tr><td><code>--no-pty</code></td><td><em>off</em></td><td><span class="en">Disable PTY allocation and inherit stdio pipes</span><span class="zh">禁用 PTY 伪终端，回退到普通管道继承模式</span></td></tr>
-          <tr><td><code>--no-dns-seed</code></td><td><em>off</em></td><td><span class="en">Skip copying <code>/etc/resolv.conf</code> etc. in <code>--no-userns</code> mode</span><span class="zh">在 <code>--no-userns</code> 模式下跳过拷贝 DNS 配置</span></td></tr>
-          <tr><td><code>--json-events</code></td><td><em>off</em></td><td><span class="en">Emit structured JSON lifecycle events on stderr</span><span class="zh">在 stderr 输出单行 JSON 状态事件流</span></td></tr>
-          <tr><td><code>--verbose</code>, <code>-v</code></td><td><em>off</em></td><td><span class="en">Print detailed setup steps on stderr</span><span class="zh">打印详细初始化诊断日志</span></td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- 8. FAQ -->
-  <section id="faq">
-    <h2><span class="sn">08</span> <span class="en">Frequently Asked Questions</span><span class="zh">常见问题解答</span></h2>
-
-    <details>
-      <summary><span class="en">How does sidecar run chroot() without sudo or root?</span><span class="zh">sidecar 为什么不需要 sudo 或 root 就能执行 chroot()？</span></summary>
-      <div class="content">
-        <p class="en">Linux user namespaces (<code>unshare(CLONE_NEWUSER | CLONE_NEWPID)</code>) grant <code>CAP_SYS_CHROOT</code> scoped strictly to the new namespace after mapping your host UID/GID to <code>0</code> in <code>/proc/self/uid_map</code>. Outside the sandbox, the process retains only your normal unprivileged user permissions.</p>
-        <p class="zh">Linux 内核的用户命名空间（<code>unshare(CLONE_NEWUSER | CLONE_NEWPID)</code>）允许将宿主机普通 UID 映射为命名空间内的 UID 0，从而在该隔离空间内获得受限的 <code>CAP_SYS_CHROOT</code> 能力；而在宿主机视角下，它依然只是普通非特权用户进程。</p>
+    <details class="p5-faq" open>
+      <summary>
+        <span class="en">How does sidecar execute chroot() safely without sudo, root, or setuid?</span>
+        <span class="zh">sidecar 为什么不需要 sudo、root 或 setuid 就能安全执行 chroot()？</span>
+      </summary>
+      <div class="p5-faq-body">
+        <span class="en">Linux user namespaces (<code>unshare(CLONE_NEWUSER | CLONE_NEWPID)</code>) grant <code>CAP_SYS_CHROOT</code> strictly scoped to the newly created namespace after mapping your host UID/GID to <code>0</code> via <code>/proc/self/uid_map</code> and writing <code>"deny"</code> to <code>/proc/self/setgroups</code>. To the host kernel and filesystem permissions, the process remains an ordinary unprivileged user process.</span>
+        <span class="zh">Linux 内核的用户命名空间（<code>unshare(CLONE_NEWUSER | CLONE_NEWPID)</code>）允许向 <code>/proc/self/setgroups</code> 写入 <code>deny</code> 并将宿主机普通 UID 映射为空间内 UID 0，从而仅在该隔离空间内获得受限的 <code>CAP_SYS_CHROOT</code> 能力；在宿主机安全边界上，它始终只是普通非特权用户进程。</span>
       </div>
     </details>
 
-    <details>
-      <summary><span class="en">Why allocate a PTY instead of a standard pipe?</span><span class="zh">为什么要用 openpty() 伪终端而不是普通管道？</span></summary>
-      <div class="content">
-        <p class="en">When stdout is a pipe, C/C++ runtimes switch to 4 KB block buffering — hiding interactive login prompts and initialization errors until buffer flush. A PTY makes <code>isatty()</code> return true so output streams line-by-line immediately, and interleaving PTY reads with port probing prevents full-buffer deadlocks.</p>
-        <p class="zh">当标准输出连接普通管道时，C 标准库会切换为 4 KB 全缓冲模式，导致登录进度与报错迟迟不输出。分配 PTY 后子进程识别为终端，自动启用行缓冲实时刷新；且与端口探测交错抽水可彻底杜绝缓冲区写满死锁。</p>
-      </div>
-    </details>
-
-    <details>
-      <summary><span class="en">How do mini_rootfs, sidecar, and aria fit together?</span><span class="zh">mini_rootfs、sidecar 和 aria 三者如何协同工作？</span></summary>
-      <div class="content">
-        <p class="en"><a href="https://overkazaf.github.io/mini_rootfs/">mini_rootfs</a> explains and builds minimal ELF dynamic-linking rootfs trees; <strong>sidecar</strong> launches and supervises the rootfs daemon rootlessly on TCP ports <code>47010</code>/<code>47020</code>; <a href="https://overkazaf.github.io/aria/">aria</a> drives 1–N sidecar instances over full-duplex pipelined TCP to serve Hi-Res 24-bit ALAC and AAC downloads via HTTP REST API and CLI.</p>
-        <p class="zh"><a href="https://overkazaf.github.io/mini_rootfs/">mini_rootfs</a> 构建极简动态链接 Rootfs 环境；<strong>sidecar</strong> 以无 root 命名空间隔离并守护解密进程暴露 <code>47010</code>/<code>47020</code> 端口；<a href="https://overkazaf.github.io/aria/">aria</a> 通过全双工流水线 TCP RPC 调度多个 sidecar 实例，对外提供 Hi-Res ALAC 与 AAC HTTP API 服务。</p>
+    <details class="p5-faq">
+      <summary>
+        <span class="en">How do mini_rootfs, sidecar, and aria compose together in production?</span>
+        <span class="zh">mini_rootfs、sidecar 与 aria 三部曲在生产环境中如何协同？</span>
+      </summary>
+      <div class="p5-faq-body">
+        <span class="en"><a class="p5-link" href="https://overkazaf.github.io/mini_rootfs/">mini_rootfs</a> constructs minimal ELF64 / Android Bionic dynamic-linking rootfs trees; <strong>sidecar</strong> isolates and supervises 1..N daemon workers rootlessly on ports <code>47010+i</code> / <code>47020+i</code>; <a class="p5-link" href="https://overkazaf.github.io/aria/">aria</a> schedules full-duplex depth-64 <code>TCP_NODELAY</code> sample streams across the sidecar pool to serve 24-bit/192 kHz Hi-Res ALAC over REST HTTP.</span>
+        <span class="zh"><a class="p5-link" href="https://overkazaf.github.io/mini_rootfs/">mini_rootfs</a> 构建极简 ELF64 / Bionic 动态链接根环境；<strong>sidecar</strong> 以无 root 命名空间并发守护 1..N 个实例暴露 <code>47010+i</code> / <code>47020+i</code> 端口；<a class="p5-link" href="https://overkazaf.github.io/aria/">aria</a> 通过深度 64 的全双工 <code>TCP_NODELAY</code> 流水线连接池调度整个 sidecar 集群，对外提供母带级 24-bit/192 kHz ALAC REST 服务。</span>
       </div>
     </details>
   </section>
 
-  <div class="footer">
-    <p><strong>sidecar v4</strong> · ~960 LOC Pure C · MIT License · <a href="https://github.com/overkazaf/sidecar">GitHub</a> · <a href="https://overkazaf.github.io/mini_rootfs/">mini_rootfs</a> · <a href="https://overkazaf.github.io/aria/">aria</a></p>
+  <!-- ====== 05. BLOG & RESEARCH DEEP-DIVES ====== -->
+  <section class="p5-section" id="blog">
+    <h2>
+      <span class="en">Research Notes &amp; +5 // Blogs Deep-Dives</span>
+      <span class="zh">深度研究笔记与 +5 // 技术博客关联文章</span>
+    </h2>
+    <div class="p5-meta">
+      <span class="en">archive: overkazaf.github.io/blogs · Linux namespaces · TCP_NODELAY pipeline engineering</span>
+      <span class="zh">延伸阅读: overkazaf.github.io/blogs · Linux 命名空间优化 · TCP_NODELAY 全双工流水线</span>
+    </div>
+
+    <div class="p5-grid">
+      <article class="p5-entry">
+        <div>
+          <div class="p5-entry-head">
+            <div class="p5-entry-title">
+              <a class="p5-link" href="https://overkazaf.github.io/blogs/posts/fairplay-drm-decrypt-pipeline-optimization/" target="_blank" rel="noopener">
+                <span class="en">3.4 Seconds: How One TCP Option Delivered 57× — Pipeline Optimization</span>
+                <span class="zh">3.4 秒：一条 TCP 选项改变的 57 倍 — FairPlay 解密管线优化实录</span>
+              </a>
+            </div>
+          </div>
+          <div class="p5-entry-body en">
+            Complete systems engineering log showing how <code>sidecar v4</code> + <code>TCP_NODELAY</code> + depth-64 full-duplex pipelining collapsed 48 MB ALAC decryption from 193 seconds to 3.12–3.40 seconds.
+          </div>
+          <div class="p5-entry-body zh">
+            完整记录 <code>sidecar v4</code> 无特权守护器配合 <code>TCP_NODELAY</code> 与双线程全双工管线化，如何将 48 MB 无损音轨解密耗时从 193 秒压缩至 3.12–3.40 秒。
+          </div>
+        </div>
+        <div class="p5-entry-foot">
+          <span class="p5-tag">57x-speedup</span>
+          <span>~/blogs ↗</span>
+        </div>
+      </article>
+
+      <article class="p5-entry">
+        <div>
+          <div class="p5-entry-head">
+            <div class="p5-entry-title">
+              <a class="p5-link" href="https://github.com/overkazaf/sidecar/blob/main/docs/BENCHMARK.md" target="_blank" rel="noopener">
+                <span class="en">docs/BENCHMARK.md — Dell PowerEdge R730 Controlled Methodology</span>
+                <span class="zh">docs/BENCHMARK.md — Dell R730 生产服务器基准测试报告</span>
+              </a>
+            </div>
+          </div>
+          <div class="p5-entry-body en">
+            Reproducible cold-startup, memory RSS, namespace flag overhead (<code>CLONE_NEWNS</code> vs pure <code>NEWUSER|NEWPID</code>), and multi-track stress benchmarks.
+          </div>
+          <div class="p5-entry-body zh">
+            包含冷启动中位数、内存 RSS 对比、命名空间标志位开销拆解以及连续多轨稳定性与热重启实测数据。
+          </div>
+        </div>
+        <div class="p5-entry-foot">
+          <span class="p5-tag">benchmark</span>
+          <span>docs/BENCHMARK.md ↗</span>
+        </div>
+      </article>
+
+      <article class="p5-entry">
+        <div>
+          <div class="p5-entry-head">
+            <div class="p5-entry-title">
+              <a class="p5-link" href="https://overkazaf.github.io/aria/">
+                <span class="en">Next in Trilogy: ~/aria — 24-bit/192kHz Lossless Streaming Service</span>
+                <span class="zh">三部曲下一站: ~/aria — 24-bit/192kHz 母带级无损流式服务</span>
+              </a>
+            </div>
+          </div>
+          <div class="p5-entry-body en">
+            See how <code>aria_sidecar.py</code> and <code>DecryptPool</code> orchestrate multi-worker <code>sidecar</code> pools with 11 MB zero-buffer ISO BMFF parsing and bit-exact container repair.
+          </div>
+          <div class="p5-entry-body zh">
+            探索上层 <code>aria_sidecar.py</code> 与 <code>DecryptPool</code> 如何编排多个 <code>sidecar</code> 实例，以 11 MB 峰值内存实现零缓冲 fMP4 拆箱与原地容器修复。
+          </div>
+        </div>
+        <div class="p5-entry-foot">
+          <span class="p5-tag">trilogy</span>
+          <span>~/aria →</span>
+        </div>
+      </article>
+    </div>
+  </section>
+
+</main>
+
+<footer class="p5-footer">
+  <div>
+    <strong>sidecar v4</strong> // 35 KB Pure-C Rootless User-Namespace Chroot Supervisor · MIT License
   </div>
+  <div>
+    <a href="https://github.com/overkazaf/sidecar">github</a> ·
+    <a href="https://overkazaf.github.io/mini_rootfs/">~/mini_rootfs</a> ·
+    <a href="https://overkazaf.github.io/sidecar/">~/sidecar</a> ·
+    <a href="https://overkazaf.github.io/aria/">~/aria</a> ·
+    <a href="https://overkazaf.github.io/overkazaf/">~/arsenal</a> ·
+    <a href="https://overkazaf.github.io/blogs/">~/blogs</a>
+    <span> · keys: [t] theme [l] lang</span>
+  </div>
+</footer>
 
-</div>
-
-<script>
-function setLang(lang) {
-  var root = document.documentElement;
-  root.setAttribute('data-lang', lang);
-  root.setAttribute('lang', lang === 'zh' ? 'zh-CN' : 'en');
-  document.getElementById('btn-en').classList.toggle('active', lang === 'en');
-  document.getElementById('btn-zh').classList.toggle('active', lang === 'zh');
-  try { localStorage.setItem('sidecar_lang', lang); } catch (e) {}
-}
-(function initLang() {
-  var params = new URLSearchParams(window.location.search);
-  var q = params.get('lang');
-  var saved = null;
-  try { saved = localStorage.getItem('sidecar_lang'); } catch (e) {}
-  if (q === 'zh' || q === 'cn') setLang('zh');
-  else if (q === 'en') setLang('en');
-  else if (saved === 'zh' || saved === 'en') setLang(saved);
-})();
-
-function copyCode(btn) {
-  var body = btn.closest('.code-wrap').querySelector('.code-body');
-  navigator.clipboard.writeText(body.innerText).then(function() {
-    var orig = btn.textContent;
-    btn.textContent = 'Copied!';
-    setTimeout(function() { btn.textContent = orig; }, 1400);
-  });
-}
-</script>
 </body>
 </html>
